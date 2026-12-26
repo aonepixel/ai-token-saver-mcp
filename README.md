@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/banner.svg" alt="AI Token Saver MCP (ai-token-saver-mcp) by Aone Pixel — Always-Low-Token & Time-Saving Local MCP Server" width="100%" />
+  <img src="./assets/banner.svg" alt="AI Token Saver MCP by Aone Pixel — A Local Safety and Context Helper for AI Coding" width="100%" />
 </p>
 
 <p align="center">
@@ -11,189 +11,206 @@
   <img src="https://img.shields.io/badge/Dependencies-Zero-4ade80?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/MCP-Ready-22c55e?style=flat-square" alt="MCP Ready" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local-16a34a?style=flat-square" alt="100% Local" />
-  <img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" />
+  <img src="https://img.shields.io/badge/License-MIT-334155?style=flat-square" alt="MIT License" />
 </p>
 
 <p align="center">
-  Built by <a href="https://aonepixel.com"><strong>Aone Pixel</strong></a> • Works with <strong>any MCP-compatible AI app</strong>, CLI workflow, and repository.
+  <a href="#quick-start-in-3-steps">Quick Start</a> ·
+  <a href="#connect-your-ai-app">Claude / Antigravity / Cursor / VS Code</a> ·
+  <a href="#cli-cheat-sheet">CLI Cheat Sheet</a> ·
+  <a href="#github-action-ci-audit">GitHub Action</a> ·
+  <a href="./SECURITY.md">Security</a>
 </p>
 
 ---
 
-## Why `ai-token-saver-mcp`?
+## Why Use AI Token Saver MCP?
 
-Most AI coding tools blindly read entire repositories, giant JSON files, and repeat the same unchanged files — draining your daily quota, money, and time.
+AI coding assistants often read oversized JSON files, lockfiles, and unchanged files repeatedly — burning context and risking accidental secret leaks. **AI Token Saver MCP** runs entirely on your machine between your AI app and your repository.
 
-**AI Token Saver MCP (`ai-token-saver-mcp`) sits locally between your AI app and your repo** as a zero-token pre-flight gateway:
-
-- **Hard Token Firewall (`safe_read`):** Blocks huge files from blowing up your context window and returns a compact signature digest instead.
-- **Pre-Commit Secret Check (`check-secrets`):** Blocks staged `.env`/key files and common hardcoded secret patterns before they reach GitHub.
-- **Repeat-Read Deduplication:** Skips unchanged files read earlier in the same MCP session (never caches blocked/sensitive files).
-- **Local Exact-Match Cache:** Returns answers for repeated identical questions in **&lt;1ms** with zero API calls.
-- **Pluggable Industry Audit Packs (0 tokens):** Built-in `general`, `adsense`, and `ecommerce` checklists with `--strict` CI mode.
-- **Smart Model Router (`route`) *(Experimental)*:** Heuristic tier suggestion (`CACHE` → `LOCAL` → `FAST` → `BALANCED` → `DEEP`). Cannot see your AI app's real routing.
-- **Daily Quota Alerts (`quota`) *(Experimental)*:** Tracks only calls routed through this tool — it cannot see your AI app's actual billing or usage.
-- **Natural Language First:** Your AI app keeps replying in *your* language — zero manual language config needed.
+| Feature | What It Does |
+| --- | --- |
+| **Secret Guard (`check-secrets`)** | Blocks staged `.env` files, private keys, and common hardcoded secrets before they reach GitHub or an AI model. |
+| **Token Firewall (`safe_read`)** | Blocks oversized files from filling your context window and returns a compact signature digest instead. |
+| **Repeat-Read Deduplication** | Skips unchanged files already read in the same MCP session. Blocked and sensitive files are never cached. |
+| **Exact-Match Cache (`cache`)** | Returns saved answers for identical repeated questions locally with zero API calls. |
+| **Zero-Token Audits (`audit`)** | Built-in `general`, `adsense`, and `ecommerce` checklists with a `--strict` mode for CI. |
+| **Model Router (`route`)** *(Experimental)* | Suggests a model tier (`CACHE`, `LOCAL`, `FAST`, `BALANCED`, or `DEEP`). It cannot see your AI app's real routing. |
+| **Daily Quota (`quota`)** *(Experimental)* | Tracks only calls made through this tool. It cannot see your AI app's real billing or usage. |
 
 <p align="center">
-  <img src="./assets/architecture.svg" alt="AI Token Saver MCP Architecture — Any AI App to Local MCP Gateway to Any Repo" width="100%" />
+  <img src="./assets/architecture.svg" alt="AI Token Saver MCP Architecture — AI Apps to Local MCP Gateway to Your Repository" width="100%" />
 </p>
 
 ---
 
-## Real Benchmarks (Production Next.js Repo)
+## Quick Start in 3 Steps
 
-<p align="center">
-  <img src="./assets/savings-chart.svg" alt="AI Token Saver MCP Real Token Savings Benchmark Chart" width="100%" />
-</p>
+### Step 1: Install Python 3.9 or Newer
 
-| Scenario | Without MCP | With `ai-token-saver-mcp` | Saved |
-| --- | --- | --- | --- |
-| Read `3.9MB` JSON data file | `~1,019,201 tok` | `~207 tok` (Firewall) | **99.98%** |
-| Read `145KB` React component | `~37,098 tok` | `~438 tok` (Digest) | **98.8%** |
-| Repeat unchanged file read | `~37,098 tok` | `~18 tok` (Dedup hit) | **99.95%** |
-| Repeat question | Full API call | `0 tok` (Local cache) | **100%** |
-| SEO / AdSense / E-commerce audit | AI repo scan | `0 tok` (Local pack) | **100%** |
+| Operating System | Install Command | Python Command |
+| --- | --- | --- |
+| **macOS** | `brew install python` | `python3` |
+| **Windows (PowerShell)** | `winget install -e --id Python.Python.3.12` | `python` |
+| **Linux (Ubuntu / Debian)** | `sudo apt update && sudo apt install -y python3` | `python3` |
 
----
-
-## 60-Second Plug & Play Setup
-
-Requires **Python 3.9+** (zero `pip` dependencies). If you don't have Python installed:
+Verify your installation:
 
 ```bash
-# macOS
-brew install python
-
-# Windows (PowerShell) — use `python` instead of `python3` if needed
-winget install -e --id Python.Python.3.12
-
-# Linux (Ubuntu/Debian)
-sudo apt update && sudo apt install -y python3
+python3 --version   # Windows: python --version
 ```
 
-### Choose 1 Install Method
+### Step 2: Get the Tool (Choose One)
 
-#### Option A — Clone the Repo (Recommended for MCP + CLI)
+| Option | Command | Best For |
+| --- | --- | --- |
+| **A. Clone the repository** *(recommended)* | `git clone https://github.com/aonepixel/ai-token-saver-mcp.git && cd ai-token-saver-mcp` | MCP server and CLI on any OS |
+| **B. Install with `pipx`** *(no clone)* | `pipx install git+https://github.com/aonepixel/ai-token-saver-mcp.git` | Global `ai-token-saver` command |
+| **C. GitHub Action** *(no local install)* | See [GitHub Action (CI Audit)](#github-action-ci-audit) | Running audits in CI only |
+
+> **Tip:** If you installed with `pipx`, replace `python3 ai_token_saver.py` with `ai-token-saver`.  
+> **Windows users:** Replace `python3` with `python` in the commands below.
+
+### Step 3: Generate Your Config
+
+Run this command from the cloned `ai-token-saver-mcp` folder:
 
 ```bash
-git clone https://github.com/aonepixel/ai-token-saver-mcp.git
-cd ai-token-saver-mcp
-python3 ai_token_saver.py setup --daily-limit 100000
+python3 ai_token_saver.py setup --root /PATH/TO/YOUR/PROJECT
 ```
 
-> **One-command config write:** `python3 ai_token_saver.py setup --client cursor --write` (also supports `claude` and `vscode`). Existing MCP servers in the config file are preserved.  
-> On Windows, replace `python3` with `python`.
+It prints a ready-to-paste JSON snippet with your exact local file paths.
 
-Paste that JSON into your MCP-compatible AI app's config (e.g., Claude Desktop, Cursor, VS Code, Windsurf, etc.):
+---
+
+## Connect Your AI App
+
+### 1. Claude Desktop (One Command)
+
+```bash
+python3 ai_token_saver.py setup --root /PATH/TO/YOUR/PROJECT --client claude --write
+```
+
+This safely merges the entry into Claude Desktop's config without removing your existing MCP servers:
+
+| Operating System | Config File Path |
+| --- | --- |
+| **macOS** | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| **Windows** | `%APPDATA%\Claude\claude_desktop_config.json` |
+| **Linux** | `~/.config/Claude/claude_desktop_config.json` |
+
+Restart Claude Desktop when finished.
+
+### 2. Antigravity
+
+1. Run `python3 ai_token_saver.py setup --root /PATH/TO/YOUR/PROJECT` and copy the printed JSON block.
+2. Open **Antigravity → MCP Servers → Manage MCP → View Raw Config (`mcp_config.json`)**.
+3. Paste the `ai-token-saver-mcp` entry inside `"mcpServers"` and save the file.
+4. Refresh or restart MCP servers in Antigravity.
 
 ```json
 {
   "mcpServers": {
     "ai-token-saver-mcp": {
       "command": "python3",
-      "args": ["/ABSOLUTE/PATH/TO/ai_token_saver_mcp.py", "--root", "/PATH/TO/YOUR/REPO"]
+      "args": ["/ABSOLUTE/PATH/TO/ai_token_saver_mcp.py", "--root", "/PATH/TO/YOUR/PROJECT"]
     }
   }
 }
 ```
 
-Restart your AI app. **Done.**
+> **Windows users:** Set `"command"` to `"python"` and escape backslashes in paths (for example, `C:\\Users\\you\\ai-token-saver-mcp\\ai_token_saver_mcp.py`).
 
-#### Option B — 1-Line Install (`pipx` / `uvx`, No Clone)
+### 3. Cursor (One Command)
 
 ```bash
-pipx install git+https://github.com/aonepixel/ai-token-saver-mcp.git
-# Then run anywhere as:
-ai-token-saver setup --daily-limit 100000
-
-# Or run once without installing:
-uvx --from git+https://github.com/aonepixel/ai-token-saver-mcp.git ai-token-saver map
+python3 ai_token_saver.py setup --root /PATH/TO/YOUR/PROJECT --client cursor --write
 ```
 
-#### Option C — Zero Local Setup (GitHub Action)
+This writes or updates `<PROJECT>/.cursor/mcp.json`. Restart Cursor or reload MCP.
 
-No Python allowed on your machine? Jump to the [GitHub Action](#github-action-zero-local-setup) below.
+### 4. VS Code (One Command)
+
+```bash
+python3 ai_token_saver.py setup --root /PATH/TO/YOUR/PROJECT --client vscode --write
+```
+
+This writes or updates `<PROJECT>/.vscode/mcp.json` using the `"servers"` key. Reload VS Code.
+
+### 5. Any Other MCP-Compatible App
+
+Run `python3 ai_token_saver.py setup --root /PATH/TO/YOUR/PROJECT` and paste the printed JSON into your app's MCP configuration file (Windsurf, Cline, Zed, Continue, and others).
 
 ---
 
-## Copy-Paste CLI Cheatsheet
+## Sample Context Size Comparison
 
-> If you installed with `pipx`, replace `python3 ai_token_saver.py` with `ai-token-saver`.
+<p align="center">
+  <img src="./assets/savings-chart.svg" alt="Sample Context Size Comparison — Raw File Reads vs. AI Token Saver MCP" width="100%" />
+</p>
+
+---
+
+## CLI Cheat Sheet
 
 ```bash
-# Smart Model Router + Local Cache (0 tokens)
-python3 ai_token_saver.py route "Fix button color"                  # -> FAST model
-python3 ai_token_saver.py route "Design auth architecture" --json   # -> DEEP (auto-switch API)
-python3 ai_token_saver.py cache add "Where is og image?" "public/og-image.png"
-python3 ai_token_saver.py cache get "og image location?"            # -> MISS (only the same question hits)
+# Pre-commit secret check (recommended for every repository)
+python3 ai_token_saver.py check-secrets --staged                  # Scan staged files (exit 1 on leak)
+python3 ai_token_saver.py check-secrets --install-hook            # Run automatically before git commit
 
-# Token Firewall, Digest & Budget
-python3 ai_token_saver.py read src/components/App.tsx               # Auto-digests if > 1,500 tok
+# Safe file reading, digests, and search
+python3 ai_token_saver.py read src/components/App.tsx             # Auto-digest files over 1,500 tokens
 python3 ai_token_saver.py read src/components/App.tsx --start 1 --end 80
-python3 ai_token_saver.py digest src/                               # Signatures only (~80% smaller)
-python3 ai_token_saver.py budget --top 10                           # Spot token-heavy files
+python3 ai_token_saver.py digest src/                             # Imports, classes, and functions only
+python3 ai_token_saver.py search "checkout" src/                  # Skip large and sensitive files
+python3 ai_token_saver.py map --depth 3 --copy                    # Copy compact repository map
+python3 ai_token_saver.py budget --top 10                         # List largest token-heavy files
+python3 ai_token_saver.py diff --max-tokens 2000 --copy           # Copy compact, redacted git diff
 
-# Repo Map, Token-Safe Search & Compact Diff
-python3 ai_token_saver.py map --depth 3 --copy                      # Copy compact map to clipboard
-python3 ai_token_saver.py search "checkout" src/                    # Skips huge/noisy files
-python3 ai_token_saver.py diff --max-tokens 2000 --copy             # Compact git diff for PR review
+# Zero-token audits (--strict exits 1 if a check is missing or a secret is found)
+python3 ai_token_saver.py audit --pack general
+python3 ai_token_saver.py audit --pack adsense
+python3 ai_token_saver.py audit --pack ecommerce --strict
 
-# Pre-commit secret check (blocks staged .env, keys & common hardcoded secrets)
-python3 ai_token_saver.py check-secrets --staged
-python3 ai_token_saver.py check-secrets --install-hook              # Auto-run before every git commit
+# Exact-match cache (0 API calls)
+python3 ai_token_saver.py cache add "Where is og image?" "public/og-image.png"
+python3 ai_token_saver.py cache get "where is og image"           # Exact HIT
+python3 ai_token_saver.py cache get "og image location?"          # MISS (exact question only)
 
-# Zero-Token Industry Audit Packs (USA & India Ready)
-python3 ai_token_saver.py audit --pack general                      # Hygiene + secrets + alt + SEO
-python3 ai_token_saver.py audit --pack adsense                      # ads.txt, privacy, sitemap, OG
-python3 ai_token_saver.py audit --pack ecommerce                    # Product JSON-LD, SKU, policies
-python3 ai_token_saver.py audit --pack ecommerce --strict           # Exit 1 if check missing or secret found
+# Experimental (cannot see your AI app's real usage or routing)
+python3 ai_token_saver.py route "Fix button color"
+python3 ai_token_saver.py quota status
 
-# Daily Token Quota & Save-Work Alerts (USD $ + INR ₹)
-python3 ai_token_saver.py quota status                              # Used / left + alert status
-python3 ai_token_saver.py quota set 250000                          # Set custom daily limit
-
-# Web Search, Image, PDF & Video Token Savers
-python3 ai_token_saver.py distill page.html --max-tokens 600        # Strip HTML noise (80-95% saved)
-python3 ai_token_saver.py media brochure.pdf                        # Page count + text-first preview
-python3 ai_token_saver.py media screenshot.png                      # Low-res vision token estimate
-python3 ai_token_saver.py media demo.mp4                            # Transcript-first / low-FPS guide
+# Web and media helpers
+python3 ai_token_saver.py distill page.html --max-tokens 600      # Strip HTML noise
+python3 ai_token_saver.py media brochure.pdf                      # Page count and text-first preview
+python3 ai_token_saver.py media screenshot.png                    # Low-resolution token estimate
+python3 ai_token_saver.py media demo.mp4                          # Transcript-first / low-FPS guide
 ```
-
----
-
-## Daily Token Alert Thresholds
-
-| Usage | Indicator | Action |
-| --- | --- | --- |
-| `0% – 49%` | 🟢 Green | Normal — shows used, left & saved (`$ / ₹`) |
-| `50% – 79%` | 🟡 Yellow | Warning — prefer `FAST` model or local cache |
-| `80% – 99%` | 🔴 Red | Alert — **SAVE YOUR WORK — approaching daily limit!** |
-| `100%+` | 🚨 Red Critical | Limit reached — **SAVE YOUR WORK NOW!** |
 
 ---
 
 ## MCP Tools Included
 
-| Tool | What it does |
+| Tool | Purpose |
 | --- | --- |
-| `repo_map` | Ultra-compact repository structure map |
-| `safe_read` | Token Firewall + **repeat-read deduplication** |
-| `repo_digest` | Imports, classes & function signatures only |
-| `repo_search` | Token-safe regex search (skips huge/noisy files) |
+| `safe_read` | Token Firewall, secret blocking, and repeat-read deduplication |
+| `repo_map` | Compact repository structure map |
+| `repo_digest` | Imports, classes, and function signatures only |
+| `repo_search` | Token-safe, redacted regex search |
 | `repo_budget` | Lists largest token-heavy files |
-| `repo_audit` | `general` / `adsense` / `ecommerce` audits (0 tokens) |
-| `repo_diff` | Compact git diff capped by token budget |
-| `route_query` | Cache check + `LOCAL`/`FAST`/`BALANCED`/`DEEP` router |
-| `cache_answer` | Stores verified Q&A locally for 0-token reuse |
-| `daily_quota` | Daily token usage, remaining & save-work warnings |
-| `distill_text` | Compresses HTML/web-search results by 80–95% |
-| `media_brief` | Low-token strategy & preview for images, PDFs & videos |
-| `session_roi` | Cumulative tokens, dedup hits, USD & time saved |
+| `repo_audit` | `general`, `adsense`, and `ecommerce` audits (0 tokens) |
+| `repo_diff` | Compact, redacted git diff capped by token budget |
+| `route_query` | Exact cache check and heuristic tier suggestion *(Experimental)* |
+| `cache_answer` | Stores verified Q&A locally for exact-match reuse |
+| `daily_quota` | Local usage counter and warnings *(Experimental)* |
+| `distill_text` | Compresses HTML and web text |
+| `media_brief` | Low-token strategy and preview for images, PDFs, and videos |
+| `session_roi` | Cumulative tokens, dedup hits, and compute time in this session |
 
 ---
 
-## GitHub Action (Zero Local Setup)
+## GitHub Action (CI Audit)
 
 Add `.github/workflows/ai-token-saver.yml` to any repository:
 
@@ -205,11 +222,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: aonepixel/ai-token-saver-mcp@v1.1.0   # pin to a release tag instead of @main
+      - uses: aonepixel/ai-token-saver-mcp@v1.1.0
         with:
           pack: ecommerce   # general | adsense | ecommerce
-          root: .           # optional: path to audit
-          strict: "true"    # optional: fail job if check missing or secret found
+          root: .           # Optional: path to audit
+          strict: "true"    # Optional: fail job if a check is missing or a secret is found
 ```
 
 ---
@@ -221,16 +238,16 @@ python3 -m unittest discover -s tests -v
 ```
 
 - [SECURITY.md](./SECURITY.md) — what masking blocks and what regex checks can miss.
-- [CHANGELOG.md](./CHANGELOG.md) — release and unreleased changes.
+- [CHANGELOG.md](./CHANGELOG.md) — release history and notes.
 
 ---
 
-## GitHub Topics (for Discovery & SEO)
-`token-saver` • `time-saver` • `low-token` • `always-low-token` • `ai-token-saver` • `mcp` • `mcp-server` • `llm-cost-optimization` • `finops` • `ai-coding` • `zero-dependency` • `python` • `aone-pixel`
+## Topics
+
+`ai-token-saver` · `mcp` · `mcp-server` · `ai-coding` · `secret-scanning` · `pre-commit` · `token-saver` · `llm-cost-optimization` · `zero-dependency` · `python` · `aone-pixel`
 
 ---
 
-## License & Brand
+## License
 
-MIT License — Copyright (c) 2026 **[Aone Pixel](https://aonepixel.com)** (`hello@aonepixel.com`).  
-Free for personal, startup, agency, open-source, and commercial use worldwide.
+MIT License — Copyright (c) 2026 **[Aone Pixel](https://aonepixel.com)** (`hello@aonepixel.com`).
