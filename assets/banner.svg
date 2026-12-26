@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" fill="none">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#16a34a" stop-opacity="0.28"/>
+      <stop offset="48%" stop-color="#16a34a" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#4ade80"/>
+    </linearGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#27272a" stroke-opacity="0.45" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="420" rx="24" fill="#09090b"/>
+  <rect width="1280" height="420" rx="24" fill="url(#grid)"/>
+  <rect width="1280" height="420" rx="24" fill="url(#glow)"/>
+  <rect x="1.5" y="1.5" width="1277" height="417" rx="22.5" stroke="#27272a" stroke-width="2"/>
+
+  <!-- Exact Aone Pixel Icon Mark -->
+  <g transform="translate(268, 76) scale(2.65)">
+    <rect width="32" height="32" rx="8" fill="#09090b"/>
+    <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" stroke="#3f3f46" stroke-width="1.3"/>
+    <rect x="6.5" y="13.5" width="5.5" height="5.5" rx="1.2" fill="#ffffff"/>
+    <rect x="6.5" y="20" width="5.5" height="5.5" rx="1.2" fill="#e4e4e7"/>
+    <rect x="13" y="20" width="5.5" height="5.5" rx="1.2" fill="#ffffff"/>
+    <rect x="13" y="13.5" width="5.5" height="5.5" rx="1.2" fill="#4ade80" fill-opacity="0.35" stroke="#4ade80" stroke-width="1.2"/>
+    <rect x="14.5" y="7" width="4.5" height="4.5" rx="1" fill="#16a34a"/>
+    <rect x="20.5" y="6.5" width="5" height="5" rx="1.2" fill="#4ade80"/>
+    <rect x="20.5" y="13.5" width="4.5" height="4.5" rx="1" fill="#22c55e"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="376" y="138" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="-2">
+    <tspan fill="#ffffff">AI Token Saver</tspan> <tspan fill="url(#accent)">MCP</tspan>
+  </text>
+  <text x="380" y="170" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#a1a1aa" letter-spacing="2.2">BY AONE PIXEL  •  ALWAYS-LOW-TOKEN &amp; TIME-SAVING</text>
+
+  <!-- Hero Tagline -->
+  <text x="640" y="246" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="#f4f4f5" letter-spacing="-0.5">
+    Cut AI Token Costs by 70%–99% &amp; Ship Faster
+  </text>
+  <text x="640" y="284" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" font-weight="400" fill="#a1a1aa">
+    Zero-Dependency Token Firewall • Smart Model Router • Similarity Cache • Local MCP Server
+  </text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(212, 326)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600">
+    <rect x="0" y="0" width="160" height="40" rx="20" fill="#18181b" stroke="#27272a"/>
+    <circle cx="20" cy="20" r="4.5" fill="#22c55e"/>
+    <text x="34" y="25" fill="#e4e4e7">0 Dependencies</text>
+
+    <rect x="176" y="0" width="154" height="40" rx="20" fill="#18181b" stroke="#27272a"/>
+    <circle cx="196" cy="20" r="4.5" fill="#4ade80"/>
+    <text x="210" y="25" fill="#e4e4e7">100% Local</text>
+
+    <rect x="346" y="0" width="176" height="40" rx="20" fill="#18181b" stroke="#27272a"/>
+    <circle cx="366" cy="20" r="4.5" fill="#22c55e"/>
+    <text x="380" y="25" fill="#e4e4e7">MCP + CLI Ready</text>
+
+    <rect x="538" y="0" width="150" height="40" rx="20" fill="#18181b" stroke="#27272a"/>
+    <circle cx="558" cy="20" r="4.5" fill="#4ade80"/>
+    <text x="572" y="25" fill="#e4e4e7">USD &amp; INR ROI</text>
+
+    <rect x="704" y="0" width="152" height="40" rx="20" fill="#18181b" stroke="#27272a"/>
+    <circle cx="724" cy="20" r="4.5" fill="#22c55e"/>
+    <text x="738" y="25" fill="#e4e4e7">MIT Open Source</text>
+  </g>
+</svg>

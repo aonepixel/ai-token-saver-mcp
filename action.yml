@@ -1,0 +1,25 @@
+name: "AI Token Saver MCP by Aone Pixel"
+description: "Run zero-token AI Token Saver MCP audit (SEO, AdSense, e-commerce, security & token budget) on any repository."
+author: "Aone Pixel"
+
+inputs:
+  pack:
+    description: "Audit rule pack: general, adsense, or ecommerce"
+    required: false
+    default: "general"
+  root:
+    description: "Repository path to audit"
+    required: false
+    default: "."
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+    - name: Run AI Token Saver Audit
+      shell: bash
+      run: |
+        python3 "${{ github.action_path }}/ai_token_saver.py" --root "${{ inputs.root }}" audit --pack "${{ inputs.pack }}"

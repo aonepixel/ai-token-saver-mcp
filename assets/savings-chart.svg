@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 360" width="1100" height="360" fill="none">
+  <rect width="1100" height="360" rx="18" fill="#09090b" stroke="#27272a" stroke-width="1.5"/>
+
+  <text x="44" y="48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#ffffff">
+    Real Token Savings Benchmark (Next.js Production Repo)
+  </text>
+  <text x="44" y="72" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#a1a1aa">
+    Comparing raw AI file reads vs AI Token Saver MCP (Firewall, Digest, Dedup &amp; Local Cache)
+  </text>
+
+  <!-- Legend -->
+  <rect x="810" y="34" width="14" height="14" rx="3" fill="#3f3f46"/>
+  <text x="832" y="46" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#a1a1aa">Without MCP</text>
+  <rect x="960" y="34" width="14" height="14" rx="3" fill="#22c55e"/>
+  <text x="982" y="46" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#e4e4e7">With MCP</text>
+
+  <!-- Row 1: 3.9MB JSON -->
+  <g transform="translate(44, 108)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="0" y="18" font-size="15" font-weight="600" fill="#f4f4f5">3.9MB JSON Data File</text>
+    <text x="0" y="36" font-size="12" fill="#71717a">Token Firewall preview</text>
+    <rect x="240" y="4" width="600" height="16" rx="8" fill="#3f3f46"/>
+    <text x="852" y="17" font-size="12" fill="#a1a1aa">1,019,201 tok</text>
+    <rect x="240" y="25" width="4" height="16" rx="2" fill="#22c55e"/>
+    <text x="256" y="38" font-size="12" font-weight="700" fill="#4ade80">207 tok  •  99.98% saved (0ms)</text>
+  </g>
+
+  <!-- Row 2: 145KB React Component -->
+  <g transform="translate(44, 172)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="0" y="18" font-size="15" font-weight="600" fill="#f4f4f5">145KB React Component</text>
+    <text x="0" y="36" font-size="12" fill="#71717a">Signature digest mode</text>
+    <rect x="240" y="4" width="600" height="16" rx="8" fill="#3f3f46"/>
+    <text x="852" y="17" font-size="12" fill="#a1a1aa">37,098 tok</text>
+    <rect x="240" y="25" width="8" height="16" rx="4" fill="#22c55e"/>
+    <text x="258" y="38" font-size="12" font-weight="700" fill="#4ade80">438 tok  •  98.8% saved (7ms)</text>
+  </g>
+
+  <!-- Row 3: Repeat File Read -->
+  <g transform="translate(44, 236)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="0" y="18" font-size="15" font-weight="600" fill="#f4f4f5">Repeat Unchanged Read</text>
+    <text x="0" y="36" font-size="12" fill="#71717a">Session dedup hit</text>
+    <rect x="240" y="4" width="600" height="16" rx="8" fill="#3f3f46"/>
+    <text x="852" y="17" font-size="12" fill="#a1a1aa">37,098 tok</text>
+    <rect x="240" y="25" width="3" height="16" rx="1.5" fill="#22c55e"/>
+    <text x="254" y="38" font-size="12" font-weight="700" fill="#4ade80">~18 tok  •  99.95% saved (0ms)</text>
+  </g>
+
+  <!-- Row 4: Repeat Q&A / SEO Audit -->
+  <g transform="translate(44, 300)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="0" y="18" font-size="15" font-weight="600" fill="#f4f4f5">Audit &amp; Repeat Q&amp;A</text>
+    <text x="0" y="36" font-size="12" fill="#71717a">Local cache &amp; rule packs</text>
+    <rect x="240" y="4" width="600" height="16" rx="8" fill="#3f3f46"/>
+    <text x="852" y="17" font-size="12" fill="#a1a1aa">Full AI call</text>
+    <rect x="240" y="25" width="2" height="16" rx="1" fill="#4ade80"/>
+    <text x="252" y="38" font-size="12" font-weight="700" fill="#4ade80">0 AI tokens  •  100% saved (&lt;1ms)</text>
+  </g>
+</svg>
