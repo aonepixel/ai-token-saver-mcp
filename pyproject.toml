@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-token-saver-mcp"
-version = "1.0.0"
+version = "1.1.0"
 description = "AI Token Saver MCP by Aone Pixel — Always-low-token, time-saving local MCP server, Token Firewall, Smart Model Router & Exact-Match Cache."
 readme = "README.md"
 requires-python = ">=3.9"

@@ -205,11 +205,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: aonepixel/ai-token-saver-mcp@v1.0.0   # pin to a release tag instead of @main
+      - uses: aonepixel/ai-token-saver-mcp@v1.1.0   # pin to a release tag instead of @main
         with:
           pack: ecommerce   # general | adsense | ecommerce
           root: .           # optional: path to audit
-          strict: "true"    # optional: fail job if check missing or secret found (available on next release tag after v1.0.0)
+          strict: "true"    # optional: fail job if check missing or secret found
 ```
 
 ---

@@ -2,7 +2,7 @@
 
 All notable changes to `ai-token-saver-mcp` are documented here.
 
-## Unreleased
+## v1.1.0 — 2026-12-26
 ### Security
 - Blocked sensitive files and symlinks escaping the repository root in `walk_repo`, `digest`, `search`, `diff`, `distill`, and MCP `safe_read` deduplication.
 - Added redaction for payment secret keys, credential-like assignments, and URL credentials (`user:pass@host`) across `digest`, `search`, `diff`, `cache`, and `distill`.

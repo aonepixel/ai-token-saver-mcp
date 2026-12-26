@@ -26,7 +26,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 DEFAULT_IGNORE_DIRS = {
     ".git",
