@@ -9,9 +9,9 @@ Key capabilities:
 - Repeat-read & screenshot SHA-256 deduplication
 - Security guardrails: path-traversal block, secret-file block, output redaction
 - Industry Audit Packs (`repo_audit`): general, adsense, ecommerce (0 tokens)
-- Smart model tier router & local similarity cache
+- Smart model tier router & local exact-match cache
 - Daily token quota alerts (50% warn, 80% save-work alert, 100% critical)
-- 100% local & private, zero pip install (Python 3.8+ stdlib only)
+- 100% local & private, zero pip install (Python 3.9+ stdlib only)
 
 Copyright (c) 2026 Aone Pixel (https://aonepixel.com)
 License: MIT
@@ -135,7 +135,7 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "route_query",
-        "description": "Smart model router + local cache check. Checks exact/related cached answers first (0 tokens); otherwise recommends LOCAL, FAST, BALANCED, or DEEP model tier so you never burn an expensive model on a simple task.",
+        "description": "Smart model router + local cache check. Checks exact cached answers first (0 tokens); otherwise recommends LOCAL, FAST, BALANCED, or DEEP model tier so you never burn an expensive model on a simple task.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -146,7 +146,7 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "cache_answer",
-        "description": "Store a verified Q&A answer locally so future repeated or related questions return instantly with 0 tokens.",
+        "description": "Store a verified Q&A answer locally so future repeated questions return instantly with 0 tokens.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -223,16 +223,18 @@ def call_tool(name: str, args: Dict[str, Any], root: Path) -> str:
         e_line = args.get("end_line")
         key = (str(resolved), s_line, e_line)
         deduped = False
-        if resolved.exists() and resolved.is_file():
+        safe_target = ats.safe_resolve_in_root(root, str(args["path"]))
+        is_allowed = safe_target is not None and not ats.is_sensitive_path(safe_target)
+        if is_allowed and safe_target.exists() and safe_target.is_file():
             try:
-                st = resolved.stat()
+                st = safe_target.stat()
                 sig = (st.st_mtime_ns, st.st_size)
                 prev = READ_HISTORY.get(key)
                 if prev and prev[0] == sig[0] and prev[1] == sig[1]:
                     saved = prev[2]
                     SESSION_STATS["dedup_hits"] += 1
                     deduped = True
-                    rel = resolved.relative_to(root) if resolved.is_relative_to(root) else resolved
+                    rel = safe_target.relative_to(root) if safe_target.is_relative_to(root) else safe_target
                     out = (
                         f"# DEDUP HIT: {rel}\n"
                         "Unchanged since last read in this session — reuse earlier context."
@@ -250,9 +252,9 @@ def call_tool(name: str, args: Dict[str, Any], root: Path) -> str:
             saved = max(0, raw - used)
             if fw:
                 SESSION_STATS["firewall_blocks"] += 1
-            if resolved.exists() and resolved.is_file():
+            if is_allowed and safe_target.exists() and safe_target.is_file():
                 try:
-                    st = resolved.stat()
+                    st = safe_target.stat()
                     READ_HISTORY[key] = (st.st_mtime_ns, st.st_size, raw)
                 except OSError:
                     pass
@@ -321,7 +323,7 @@ def call_tool(name: str, args: Dict[str, Any], root: Path) -> str:
             str(args["answer"]),
             tier=str(args.get("tier", "FAST")),
         )
-        out = f"Cached answer for \"{entry['query']}\" locally (0 tokens for future repeat/related queries)."
+        out = f"Cached answer for \"{entry['query']}\" locally (0 tokens for future repeat queries)."
     elif name == "daily_quota":
         ns = argparse.Namespace(
             root=str(root),

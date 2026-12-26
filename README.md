@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <strong>Always-low-token, time-saving AI coding MCP server — cut LLM token costs by 70%–99% with zero dependencies.</strong>
+  <strong>A local safety and context helper for AI coding — zero dependencies, Python 3.9+.</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.8%2B-22c55e?style=flat-square" alt="Python 3.8+" />
+  <img src="https://img.shields.io/badge/Python-3.9%2B-22c55e?style=flat-square" alt="Python 3.9+" />
   <img src="https://img.shields.io/badge/Dependencies-Zero-4ade80?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/MCP-Ready-22c55e?style=flat-square" alt="MCP Ready" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local-16a34a?style=flat-square" alt="100% Local" />
@@ -27,11 +27,12 @@ Most AI coding tools blindly read entire repositories, giant JSON files, and rep
 **AI Token Saver MCP (`ai-token-saver-mcp`) sits locally between your AI app and your repo** as a zero-token pre-flight gateway:
 
 - **Hard Token Firewall (`safe_read`):** Blocks huge files from blowing up your context window and returns a compact signature digest instead.
-- **Repeat-Read Deduplication:** Skips unchanged files read earlier in the same session (**99.95% saved**).
-- **Local Similarity Cache:** Exact + related question cache returns answers in **&lt;1ms with 0 AI tokens**.
-- **Smart Model Router (`route`):** Recommends `CACHE` → `LOCAL` → `FAST` → `BALANCED` → `DEEP` so you never waste an expensive model on a simple tweak.
-- **Daily Quota & Save-Work Alerts:** 1-line status with **USD (`$`) & INR (`₹`) savings** plus automatic warnings at **50% (Yellow)**, **80% (Red + Save Work!)**, and **100% (Critical)**.
-- **Pluggable Industry Audit Packs (0 tokens):** Built-in `general`, `adsense`, and `ecommerce` checklists.
+- **Pre-Commit Secret Check (`check-secrets`):** Blocks staged `.env`/key files and common hardcoded secret patterns before they reach GitHub.
+- **Repeat-Read Deduplication:** Skips unchanged files read earlier in the same MCP session (never caches blocked/sensitive files).
+- **Local Exact-Match Cache:** Returns answers for repeated identical questions in **&lt;1ms** with zero API calls.
+- **Pluggable Industry Audit Packs (0 tokens):** Built-in `general`, `adsense`, and `ecommerce` checklists with `--strict` CI mode.
+- **Smart Model Router (`route`) *(Experimental)*:** Heuristic tier suggestion (`CACHE` → `LOCAL` → `FAST` → `BALANCED` → `DEEP`). Cannot see your AI app's real routing.
+- **Daily Quota Alerts (`quota`) *(Experimental)*:** Tracks only calls routed through this tool — it cannot see your AI app's actual billing or usage.
 - **Natural Language First:** Your AI app keeps replying in *your* language — zero manual language config needed.
 
 <p align="center">
@@ -51,37 +52,40 @@ Most AI coding tools blindly read entire repositories, giant JSON files, and rep
 | Read `3.9MB` JSON data file | `~1,019,201 tok` | `~207 tok` (Firewall) | **99.98%** |
 | Read `145KB` React component | `~37,098 tok` | `~438 tok` (Digest) | **98.8%** |
 | Repeat unchanged file read | `~37,098 tok` | `~18 tok` (Dedup hit) | **99.95%** |
-| Repeat / related question | Full API call | `0 tok` (Local cache) | **100%** |
+| Repeat question | Full API call | `0 tok` (Local cache) | **100%** |
 | SEO / AdSense / E-commerce audit | AI repo scan | `0 tok` (Local pack) | **100%** |
 
 ---
 
 ## 60-Second Plug & Play Setup
 
-### Step 0 — Don't have Python installed?
-Copy-paste **one line** for your OS:
+Requires **Python 3.9+** (zero `pip` dependencies). If you don't have Python installed:
 
 ```bash
 # macOS
 brew install python
 
-# Windows (PowerShell)
+# Windows (PowerShell) — use `python` instead of `python3` if needed
 winget install -e --id Python.Python.3.12
 
 # Linux (Ubuntu/Debian)
 sudo apt update && sudo apt install -y python3
 ```
 
-> **No Python allowed on your machine?** Skip local install and use our zero-setup [GitHub Action](#github-action-zero-local-setup) below.
+### Choose 1 Install Method
 
-### Step 1 — Auto-Generate Your MCP Config
-Run inside any project folder:
+#### Option A — Clone the Repo (Recommended for MCP + CLI)
 
 ```bash
+git clone https://github.com/aonepixel/ai-token-saver-mcp.git
+cd ai-token-saver-mcp
 python3 ai_token_saver.py setup --daily-limit 100000
 ```
 
-Copy-paste the printed JSON into any MCP-compatible AI app's settings:
+> **One-command config write:** `python3 ai_token_saver.py setup --client cursor --write` (also supports `claude` and `vscode`). Existing MCP servers in the config file are preserved.  
+> On Windows, replace `python3` with `python`.
+
+Paste that JSON into your MCP-compatible AI app's config (e.g., Claude Desktop, Cursor, VS Code, Windsurf, etc.):
 
 ```json
 {
@@ -96,24 +100,33 @@ Copy-paste the printed JSON into any MCP-compatible AI app's settings:
 
 Restart your AI app. **Done.**
 
-### Optional 1-Line Install (`pipx` / `uvx`)
+#### Option B — 1-Line Install (`pipx` / `uvx`, No Clone)
 
 ```bash
 pipx install git+https://github.com/aonepixel/ai-token-saver-mcp.git
-# or run without installing:
+# Then run anywhere as:
+ai-token-saver setup --daily-limit 100000
+
+# Or run once without installing:
 uvx --from git+https://github.com/aonepixel/ai-token-saver-mcp.git ai-token-saver map
 ```
+
+#### Option C — Zero Local Setup (GitHub Action)
+
+No Python allowed on your machine? Jump to the [GitHub Action](#github-action-zero-local-setup) below.
 
 ---
 
 ## Copy-Paste CLI Cheatsheet
 
+> If you installed with `pipx`, replace `python3 ai_token_saver.py` with `ai-token-saver`.
+
 ```bash
-# Smart Model Router + Local Similarity Cache (0 tokens)
+# Smart Model Router + Local Cache (0 tokens)
 python3 ai_token_saver.py route "Fix button color"                  # -> FAST model
 python3 ai_token_saver.py route "Design auth architecture" --json   # -> DEEP (auto-switch API)
 python3 ai_token_saver.py cache add "Where is og image?" "public/og-image.png"
-python3 ai_token_saver.py cache get "og image location?"            # -> Related HIT (0 tokens!)
+python3 ai_token_saver.py cache get "og image location?"            # -> MISS (only the same question hits)
 
 # Token Firewall, Digest & Budget
 python3 ai_token_saver.py read src/components/App.tsx               # Auto-digests if > 1,500 tok
@@ -126,10 +139,15 @@ python3 ai_token_saver.py map --depth 3 --copy                      # Copy compa
 python3 ai_token_saver.py search "checkout" src/                    # Skips huge/noisy files
 python3 ai_token_saver.py diff --max-tokens 2000 --copy             # Compact git diff for PR review
 
+# Pre-commit secret check (blocks staged .env, keys & common hardcoded secrets)
+python3 ai_token_saver.py check-secrets --staged
+python3 ai_token_saver.py check-secrets --install-hook              # Auto-run before every git commit
+
 # Zero-Token Industry Audit Packs (USA & India Ready)
 python3 ai_token_saver.py audit --pack general                      # Hygiene + secrets + alt + SEO
 python3 ai_token_saver.py audit --pack adsense                      # ads.txt, privacy, sitemap, OG
 python3 ai_token_saver.py audit --pack ecommerce                    # Product JSON-LD, SKU, policies
+python3 ai_token_saver.py audit --pack ecommerce --strict           # Exit 1 if check missing or secret found
 
 # Daily Token Quota & Save-Work Alerts (USD $ + INR ₹)
 python3 ai_token_saver.py quota status                              # Used / left + alert status
@@ -187,10 +205,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: aonepixel/ai-token-saver-mcp@main
+      - uses: aonepixel/ai-token-saver-mcp@v1.0.0   # pin to a release tag instead of @main
         with:
           pack: ecommerce   # general | adsense | ecommerce
+          root: .           # optional: path to audit
+          strict: "true"    # optional: fail job if check missing or secret found (available on next release tag after v1.0.0)
 ```
+
+---
+
+## Testing, Security & Changelog
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+- [SECURITY.md](./SECURITY.md) — what masking blocks and what regex checks can miss.
+- [CHANGELOG.md](./CHANGELOG.md) — release and unreleased changes.
 
 ---
 

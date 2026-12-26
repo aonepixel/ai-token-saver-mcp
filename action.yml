@@ -11,6 +11,10 @@ inputs:
     description: "Repository path to audit"
     required: false
     default: "."
+  strict:
+    description: "Fail the job if a check is missing or a secret is found"
+    required: false
+    default: "true"
 
 runs:
   using: "composite"
@@ -21,5 +25,13 @@ runs:
         python-version: "3.11"
     - name: Run AI Token Saver Audit
       shell: bash
+      env:
+        AUDIT_ROOT: ${{ inputs.root }}
+        AUDIT_PACK: ${{ inputs.pack }}
+        AUDIT_STRICT: ${{ inputs.strict }}
       run: |
-        python3 "${{ github.action_path }}/ai_token_saver.py" --root "${{ inputs.root }}" audit --pack "${{ inputs.pack }}"
+        args=(--root "$AUDIT_ROOT" audit --pack "$AUDIT_PACK")
+        if [ "${AUDIT_STRICT,,}" = "true" ]; then
+          args+=(--strict)
+        fi
+        python3 "$GITHUB_ACTION_PATH/ai_token_saver.py" "${args[@]}"

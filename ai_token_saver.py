@@ -8,7 +8,7 @@ build folders, lockfiles, and noisy grep dumps.
 
 Copyright (c) 2026 Aone Pixel (https://aonepixel.com)
 License: MIT
-Requires: Python 3.8+ (stdlib only, no pip install needed)
+Requires: Python 3.9+ (stdlib only, no pip install needed)
 """
 
 from __future__ import annotations
@@ -87,6 +87,7 @@ CODE_EXTS = {
 # Generic credential & key patterns (redacted before sending context to any AI)
 SECRET_PATTERNS = [
     ("Cloud Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("Payment Secret Key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b")),
     ("API Secret Key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
     ("Provider API Key", re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b")),
     ("VCS Access Token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
@@ -124,6 +125,14 @@ def safe_resolve_in_root(root: Path, user_path: str) -> Optional[Path]:
         return None
 
 
+# NAME=value or "name": "value" where the name suggests a credential
+ASSIGNMENT_RE = re.compile(
+    r"""(?i)((?:password|passwd|pwd|secret|token|api_?key|access_?key|private_?key|database_url)[A-Za-z0-9_]*["']?\s*[:=]\s*)"""
+    r"""("[^"\n]{4,}"|'[^'\n]{4,}'|(?<==)[^\s"'(){},;]{6,})"""
+)
+URL_CRED_RE = re.compile(r"([a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+(@)")
+
+
 def redact_secrets(text: str) -> Tuple[str, int]:
     """Mask accidental secret tokens before returning text to any AI model."""
     redacted_count = 0
@@ -134,7 +143,9 @@ def redact_secrets(text: str) -> Tuple[str, int]:
             redacted_count += 1
             return f"[REDACTED_{lbl.upper().replace(' ', '_').replace('/', '_')}]"
         out = pat.sub(_repl, out)
-    return out, redacted_count
+    out, n1 = ASSIGNMENT_RE.subn(r"\1[REDACTED]", out)
+    out, n2 = URL_CRED_RE.subn(r"\1[REDACTED]\2", out)
+    return out, redacted_count + n1 + n2
 
 
 def file_sha256(path: Path) -> Optional[str]:
@@ -171,6 +182,7 @@ def walk_repo(
     include_large: bool = False,
 ) -> Iterable[Path]:
     extra = extra_ignore or set()
+    root_resolved = Path(root).resolve()
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(
             d for d in dirnames if not is_ignored_dir(d, extra)
@@ -179,6 +191,9 @@ def walk_repo(
             if fname in DEFAULT_IGNORE_FILES:
                 continue
             p = Path(dirpath) / fname
+            safe = safe_resolve_in_root(root_resolved, str(p.resolve()))
+            if safe is None or is_sensitive_path(p) or is_sensitive_path(safe):
+                continue
             if p.suffix.lower() in BINARY_EXTS:
                 continue
             try:
@@ -350,9 +365,9 @@ def extract_signatures(path: Path, text: str) -> List[str]:
 
 def cmd_digest(args: argparse.Namespace) -> str:
     root = Path(args.root).resolve()
-    target = Path(args.target)
-    if not target.is_absolute():
-        target = root / target
+    target = safe_resolve_in_root(root, args.target)
+    if target is None or is_sensitive_path(target):
+        sys.exit("Error: blocked (outside repository or sensitive file).")
     if not target.exists():
         sys.exit(f"Error: path not found: {target}")
 
@@ -385,14 +400,15 @@ def cmd_digest(args: argparse.Namespace) -> str:
         out.append(
             f"\nToken estimate: ~{estimate_tokens(total_chars - saved_chars):,} vs ~{estimate_tokens(total_chars):,} full ({pct:.0f}% saved)"
         )
-    return "\n".join(out)
+    return redact_secrets("\n".join(out))[0]
 
 
 def cmd_search(args: argparse.Namespace) -> str:
     root = Path(args.root).resolve()
     scope = Path(args.path) if args.path else root
-    if not scope.is_absolute():
-        scope = root / scope
+    scope = safe_resolve_in_root(root, str(scope))
+    if scope is None or is_sensitive_path(scope):
+        sys.exit("Error: blocked (outside repository or sensitive file).")
     if not scope.exists():
         sys.exit(f"Error: path not found: {scope}")
 
@@ -407,7 +423,8 @@ def cmd_search(args: argparse.Namespace) -> str:
     total_matches = 0
     skipped_files = 0
 
-    for p in walk_repo(scope, extra_ignore=extra, max_file_bytes=args.max_kb * 1024):
+    candidates = [scope] if scope.is_file() else walk_repo(scope, extra_ignore=extra, max_file_bytes=args.max_kb * 1024)
+    for p in candidates:
         text = safe_read_text(p, max_bytes=args.max_kb * 1024)
         if text is None:
             skipped_files += 1
@@ -419,7 +436,7 @@ def cmd_search(args: argparse.Namespace) -> str:
                 file_hits += 1
                 if file_hits <= args.max_per_file and len(hits) < args.max_total:
                     rel = p.relative_to(root)
-                    snippet = line.strip()[:140]
+                    snippet = redact_secrets(line.strip())[0][:140]
                     hits.append(f"{rel}:{i}: {snippet}")
                 if len(hits) >= args.max_total:
                     break
@@ -476,9 +493,12 @@ def cmd_diff(args: argparse.Namespace) -> str:
     if args.staged:
         diff_cmd.append("--cached")
     diff_cmd.extend(["--", ".", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)*.map"])
+    diff_cmd.extend(f":(exclude,glob,icase)**/{n}" for n in sorted(BLOCKED_SECRET_FILES))
+    diff_cmd.extend(f":(exclude,glob,icase)**/*{e}" for e in sorted(BLOCKED_SECRET_EXTS))
+    diff_cmd.append(":(exclude,glob,icase)**/.env.*")
     diff_res = subprocess.run(diff_cmd, capture_output=True, text=True)
 
-    text = diff_res.stdout
+    text = redact_secrets(diff_res.stdout)[0]
     max_chars = args.max_tokens * 4
     truncated = False
     if len(text) > max_chars:
@@ -699,6 +719,24 @@ def cmd_read(args: argparse.Namespace) -> str:
     return body + "\n\n" + format_receipt(used, raw, ms, firewall=fw, root=root)
 
 
+PAGE_EXTS = {".html", ".htm", ".md", ".mdx", ".tsx", ".jsx", ".ts", ".js", ".astro", ".vue", ".svelte", ".php"}
+NON_PAGE_DIRS = {"api", "components", "lib", "utils", "hooks", "tests", "__tests__"}
+
+
+def page_names(paths: Iterable[str]) -> set[str]:
+    """Route-like names: privacy.html and app/privacy-policy/page.tsx count, returnHelper.ts does not."""
+    names: set[str] = set()
+    for rel in paths:
+        p = Path(rel.replace("\\", "/").lower())
+        if p.suffix not in PAGE_EXTS or NON_PAGE_DIRS.intersection(p.parts[:-1]):
+            continue
+        name = p.stem
+        if name in {"index", "page", "+page"}:
+            name = p.parent.name
+        names.add(name.replace("-", "").replace("_", ""))
+    return names
+
+
 def cmd_audit(args: argparse.Namespace) -> str:
     t0 = time.perf_counter()
     root = Path(args.root).resolve()
@@ -754,12 +792,18 @@ def cmd_audit(args: argparse.Namespace) -> str:
                 if pat.search(text):
                     secrets_found.append(f"{label} in {rel}")
 
-    def has_any(substrings: Iterable[str]) -> bool:
-        return any(any(s in path for s in substrings) for path in all_rel_paths)
+    pages = page_names(all_rel_paths)
+    basenames = {Path(path).name for path in all_rel_paths}
+
+    def has_page(*names: str) -> bool:
+        return not pages.isdisjoint(names)
+
+    def has_file(*names: str) -> bool:
+        return not basenames.isdisjoint(names)
 
     is_web = (
         any(s in stack for s in ("Next.js", "React", "Vue", "Nuxt", "Astro", "Svelte"))
-        or has_any(["index.html"])
+        or has_file("index.html")
     )
 
     report = {
@@ -775,14 +819,14 @@ def cmd_audit(args: argparse.Namespace) -> str:
 
     if pack == "adsense" or (pack == "general" and is_web):
         report["checks"] = {
-            "robots.txt / robots.ts": has_any(["robots.txt", "robots.ts", "robots.js"]),
-            "sitemap.xml / sitemap.ts": has_any(["sitemap.xml", "sitemap.ts", "sitemap.js"]),
-            "ads.txt": has_any(["public/ads.txt", "/ads.txt", "ads.txt"]),
+            "robots.txt / robots.ts": has_file("robots.txt", "robots.ts", "robots.js"),
+            "sitemap.xml / sitemap.ts": has_file("sitemap.xml", "sitemap.ts", "sitemap.js"),
+            "ads.txt": has_file("ads.txt"),
             "og-image": any(p.name.startswith("og-image") for p in root.rglob("og-image*") if not any(part in DEFAULT_IGNORE_DIRS for part in p.parts)),
-            "privacy page": has_any(["privacy"]),
-            "about page": has_any(["about"]),
-            "contact page": has_any(["contact"]),
-            "terms page": has_any(["terms"]),
+            "privacy page": has_page("privacy", "privacypolicy"),
+            "about page": has_page("about", "aboutus"),
+            "contact page": has_page("contact", "contactus"),
+            "terms page": has_page("terms", "tos", "termsofservice", "termsofuse", "termsandconditions"),
         }
     elif pack == "ecommerce":
         report["checks"] = {
@@ -790,13 +834,16 @@ def cmd_audit(args: argparse.Namespace) -> str:
             "Currency / priceCurrency": ecom_signals["currency"] > 0,
             "SKU references": ecom_signals["sku"] > 0,
             "Cart / checkout flow": ecom_signals["cart_checkout"] > 0,
-            "Shipping policy page": has_any(["shipping"]),
-            "Refund / return policy page": has_any(["refund", "return"]),
-            "Privacy policy page": has_any(["privacy"]),
-            "Terms page": has_any(["terms"]),
-            "robots.txt / robots.ts": has_any(["robots.txt", "robots.ts", "robots.js"]),
-            "sitemap.xml / sitemap.ts": has_any(["sitemap.xml", "sitemap.ts", "sitemap.js"]),
+            "Shipping policy page": has_page("shipping", "shippingpolicy", "delivery", "deliverypolicy"),
+            "Refund / return policy page": has_page("refund", "refunds", "returns", "refundpolicy", "returnpolicy", "returnrefundpolicy", "refundandreturnpolicy"),
+            "Privacy policy page": has_page("privacy", "privacypolicy"),
+            "Terms page": has_page("terms", "tos", "termsofservice", "termsofuse", "termsandconditions"),
+            "robots.txt / robots.ts": has_file("robots.txt", "robots.ts", "robots.js"),
+            "sitemap.xml / sitemap.ts": has_file("sitemap.xml", "sitemap.ts", "sitemap.js"),
         }
+
+    failed = bool(secrets_found) or not all(report["checks"].values())
+    args.exit_code = 1 if getattr(args, "strict", False) and failed else 0
 
     if args.json:
         return json.dumps(report, indent=2)
@@ -834,29 +881,15 @@ def cmd_audit(args: argparse.Namespace) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Smart Model Router & Local Similarity Cache (0 tokens)
+# Smart Model Router & Local Exact-Match Cache (0 tokens)
 # ---------------------------------------------------------------------------
-
-STOPWORDS = {
-    "the", "a", "an", "is", "are", "was", "were", "in", "on", "at", "to",
-    "for", "of", "with", "and", "or", "by", "my", "this", "that", "it",
-    "me", "how", "what", "why", "where", "when", "which", "who", "can", "you",
-    "do", "does", "please", "find", "show", "location",
-    "kya", "hai", "kaise", "kar", "karo", "mera", "mere", "ye", "wo", "ko",
-    "se", "par", "mein", "batao", "bata", "aur", "ya", "hi", "bhi",
-}
 
 CACHE_FILENAME = ".aone_token_cache.json"
 
 
-def _tokenize_query(text: str) -> set[str]:
-    words = re.findall(r"[a-z0-9_./-]+", text.lower())
-    filtered = {w for w in words if len(w) > 1 and w not in STOPWORDS}
-    return filtered or set(words)
-
-
 def _normalize_query(text: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9_./-]+", text.lower()))
+    """Ignore only case, extra spaces and trailing punctuation. Works in any language."""
+    return " ".join(text.casefold().split()).rstrip(" ?.!\u0964")
 
 
 def _load_cache(root: Path) -> List[dict]:
@@ -875,36 +908,23 @@ def _save_cache(root: Path, entries: List[dict]) -> None:
     path.write_text(json.dumps(entries[-200:], indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-def cache_lookup(root: Path, query: str, min_similarity: float = 0.5) -> Optional[dict]:
+def cache_lookup(root: Path, query: str) -> Optional[dict]:
+    """Return a cached answer only for the same question."""
     norm = _normalize_query(query)
-    q_tokens = _tokenize_query(query)
-    best: Optional[dict] = None
-    best_score = 0.0
-
-    for entry in _load_cache(root):
-        e_norm = entry.get("norm", _normalize_query(entry.get("query", "")))
-        if norm and norm == e_norm:
+    for entry in reversed(_load_cache(root)):
+        if norm and norm == _normalize_query(entry.get("query", "")):
             return {**entry, "match": "exact", "score": 1.0}
-        e_tokens = _tokenize_query(entry.get("query", ""))
-        if not q_tokens or not e_tokens:
-            continue
-        inter = len(q_tokens & e_tokens)
-        union = len(q_tokens | e_tokens)
-        score = inter / union if union else 0.0
-        if score >= min_similarity and score > best_score:
-            best_score = score
-            best = {**entry, "match": "related", "score": round(score, 2)}
-    return best
+    return None
 
 
 def cache_store(root: Path, query: str, answer: str, tier: str = "unknown") -> dict:
     entries = _load_cache(root)
     norm = _normalize_query(query)
-    entries = [e for e in entries if e.get("norm") != norm]
+    entries = [e for e in entries if _normalize_query(e.get("query", "")) != norm]
     entry = {
-        "query": query.strip(),
+        "query": redact_secrets(query.strip())[0],
         "norm": norm,
-        "answer": answer.strip(),
+        "answer": redact_secrets(answer.strip())[0],
         "tier": tier,
         "ts": int(time.time()),
     }
@@ -918,7 +938,7 @@ def route_query(query: str, root: Optional[Path] = None) -> dict:
     t0 = time.perf_counter()
     q_low = query.lower()
 
-    # 1. Check local cache first (exact or related question)
+    # 1. Check local cache first (exact question match)
     if root is not None:
         hit = cache_lookup(root, query)
         if hit:
@@ -1042,9 +1062,9 @@ def cmd_cache(args: argparse.Namespace) -> str:
         entry = cache_store(root, args.query, args.answer, tier=args.tier)
         return f"Cached query: \"{entry['query']}\" ({CACHE_FILENAME})"
     if action == "get":
-        hit = cache_lookup(root, args.query, min_similarity=args.min_sim)
+        hit = cache_lookup(root, args.query)
         if not hit:
-            return "Cache MISS — no exact or related answer found."
+            return "Cache MISS — no exact answer found."
         return (
             f"# Cache HIT ({hit['match']}, score {hit['score']})\n"
             f"Original Q: {hit['query']}\n\n"
@@ -1101,7 +1121,7 @@ def cmd_quota(args: argparse.Namespace) -> str:
 def distill_content(raw_text: str, max_tokens: int = 800) -> Tuple[str, int, int]:
     """Strip HTML/web noise, scripts, styles, SVGs & extra whitespace to cut web-search tokens 80-95%."""
     orig_tokens = estimate_tokens(len(raw_text))
-    text = raw_text
+    text = redact_secrets(raw_text)[0]
     # Remove noisy HTML blocks
     text = re.sub(r"<(script|style|noscript|svg|header|footer|nav|aside)[^>]*>.*?</\1>", " ", text, flags=re.IGNORECASE | re.DOTALL)
     # Remove HTML comments
@@ -1139,9 +1159,9 @@ def cmd_distill(args: argparse.Namespace) -> str:
         raw = sys.stdin.read()
         label = "stdin"
     else:
-        target = Path(args.target)
-        if not target.is_absolute():
-            target = root / target
+        target = safe_resolve_in_root(root, args.target)
+        if target is None or is_sensitive_path(target):
+            sys.exit("Error: blocked (outside repository or sensitive file).")
         if not target.exists():
             sys.exit(f"Error: file not found: {target}")
         raw = target.read_text(encoding="utf-8", errors="ignore")
@@ -1287,19 +1307,55 @@ def render_brand_banner(force: bool = False) -> str:
     return "\n" + "\n".join(lines) + "\n"
 
 
+def _mcp_config_path(client: str, root: Path) -> Path:
+    """Return the standard MCP config file path for supported AI apps."""
+    home = Path.home()
+    if client == "claude":
+        if sys.platform == "darwin":
+            return home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"
+        if os.name == "nt":
+            appdata = os.environ.get("APPDATA")
+            return (Path(appdata) if appdata else home / "AppData" / "Roaming") / "Claude" / "claude_desktop_config.json"
+        return home / ".config" / "Claude" / "claude_desktop_config.json"
+    if client == "cursor":
+        return root / ".cursor" / "mcp.json"
+    if client == "vscode":
+        return root / ".vscode" / "mcp.json"
+    raise ValueError(f"Unsupported client: {client}")
+
+
+def _write_mcp_config(cfg_path: Path, server_name: str, server_entry: dict, root_key: str = "mcpServers") -> None:
+    """Safely merge our MCP server entry into an existing JSON config without clobbering others."""
+    existing: dict = {}
+    if cfg_path.exists():
+        raw = cfg_path.read_text(encoding="utf-8").strip()
+        if raw:
+            existing = json.loads(raw)
+            if not isinstance(existing, dict):
+                raise ValueError(f"Existing config is not a JSON object: {cfg_path}")
+    servers = existing.get(root_key)
+    if servers is None:
+        servers = {}
+    if not isinstance(servers, dict):
+        raise ValueError(f"Existing `{root_key}` is not a JSON object: {cfg_path}")
+    servers[server_name] = server_entry
+    existing[root_key] = servers
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+
+
 def cmd_setup(args: argparse.Namespace) -> str:
     root = Path(args.root).resolve()
     mcp_script = (Path(__file__).resolve().parent / "ai_token_saver_mcp.py").resolve()
     py_cmd = "python3" if shutil.which("python3") else "python"
 
-    config = {
-        "mcpServers": {
-            "ai-token-saver-mcp": {
-                "command": py_cmd,
-                "args": [str(mcp_script), "--root", str(root)],
-            }
-        }
+    server_entry = {
+        "command": py_cmd,
+        "args": [str(mcp_script), "--root", str(root)],
     }
+    client = getattr(args, "client", None)
+    root_key = "servers" if client == "vscode" else "mcpServers"
+    config = {root_key: {"ai-token-saver-mcp": server_entry}}
     config_json = json.dumps(config, indent=2)
 
     if args.daily_limit:
@@ -1307,13 +1363,25 @@ def cmd_setup(args: argparse.Namespace) -> str:
         state["limit"] = max(1, int(args.daily_limit))
         _save_budget(root, state)
 
+    written_note = ""
+    if getattr(args, "write", False):
+        if not client:
+            sys.exit("Error: --write requires --client (claude, cursor, or vscode).")
+        cfg_path = _mcp_config_path(client, root)
+        try:
+            _write_mcp_config(cfg_path, "ai-token-saver-mcp", server_entry, root_key=root_key)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            sys.exit(f"Error updating {cfg_path}: {exc}")
+        written_note = f"- Written to: `{cfg_path}` (merged safely; other MCP servers preserved)\n"
+
     lines = [
         "# AI Token Saver MCP — Plug & Play Setup (by Aone Pixel)",
         f"- Python detected: `{py_cmd}`",
         f"- Repo root: `{root}`",
         f"- Daily token limit: `{_load_budget(root)['limit']:,}` tokens (change via `quota set <tokens>`)",
+        written_note.rstrip("\n"),
         "",
-        "## Paste this into any MCP-compatible AI app's config",
+        "## Config JSON" if written_note else "## Paste this into any MCP-compatible AI app's config",
         "",
         "```json",
         config_json,
@@ -1321,7 +1389,97 @@ def cmd_setup(args: argparse.Namespace) -> str:
         "",
         "Done! Restart your AI app and ask it to run `repo_audit` or `safe_read`.",
     ]
-    return "\n".join(lines)
+    return "\n".join(line for line in lines if line is not None)
+
+
+def _scan_text_for_secrets(text: str, rel: str) -> List[str]:
+    findings: List[str] = []
+    for label, pat in SECRET_PATTERNS:
+        if pat.search(text):
+            findings.append(f"{label} in {rel}")
+    return findings
+
+
+def _install_pre_commit_hook(root: Path, force: bool = False) -> Path:
+    hooks_dir = root / ".git" / "hooks"
+    if not hooks_dir.exists():
+        raise ValueError(f"Not a git repository (missing {hooks_dir})")
+    hook_path = hooks_dir / "pre-commit"
+    marker = "# ai-token-saver-mcp pre-commit secret check"
+    if hook_path.exists() and not force:
+        existing = hook_path.read_text(encoding="utf-8", errors="ignore")
+        if marker not in existing:
+            raise ValueError(f"Existing pre-commit hook found at {hook_path}. Re-run with --force to replace it.")
+    script_path = Path(__file__).resolve()
+    py_cmd = "python3" if shutil.which("python3") else "python"
+    content = (
+        "#!/bin/sh\n"
+        f"{marker}\n"
+        f'exec "{py_cmd}" "{script_path}" --root "$(git rev-parse --show-toplevel)" check-secrets --staged\n'
+    )
+    hook_path.write_text(content, encoding="utf-8")
+    try:
+        hook_path.chmod(hook_path.stat().st_mode | 0o111)
+    except OSError:
+        pass
+    return hook_path
+
+
+def cmd_check_secrets(args: argparse.Namespace) -> str:
+    """Scan staged git files (or repo files) for sensitive paths and known secret patterns."""
+    root = Path(args.root).resolve()
+    if getattr(args, "install_hook", False):
+        try:
+            hook_path = _install_pre_commit_hook(root, force=getattr(args, "force", False))
+        except (OSError, ValueError) as exc:
+            sys.exit(f"Error installing hook: {exc}")
+        args.exit_code = 0
+        return f"Installed pre-commit secret check at: {hook_path}"
+
+    findings: List[str] = []
+    if getattr(args, "staged", False):
+        if not shutil.which("git"):
+            sys.exit("Error: git not found in PATH.")
+        res = subprocess.run(
+            ["git", "-C", str(root), "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+            capture_output=True, text=True,
+        )
+        if res.returncode != 0:
+            sys.exit(f"Error: git diff --cached failed: {res.stderr.strip()}")
+        rel_files = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+        for rel in rel_files:
+            p = Path(rel)
+            if is_sensitive_path(p):
+                findings.append(f"Sensitive file staged: {rel}")
+                continue
+            show = subprocess.run(
+                ["git", "-C", str(root), "show", f":{rel}"],
+                capture_output=True, text=True, errors="ignore",
+            )
+            if show.returncode == 0:
+                findings.extend(_scan_text_for_secrets(show.stdout, rel))
+    else:
+        for p in walk_repo(root, include_large=False):
+            rel = str(p.relative_to(root))
+            if p.name == ".env.example" or rel.endswith((".md", ".txt")):
+                continue
+            text = safe_read_text(p)
+            if text is not None:
+                findings.extend(_scan_text_for_secrets(text, rel))
+
+    if findings:
+        args.exit_code = 1
+        lines = [
+            f"# Secret Check FAILED ({len(findings)} issue(s) found)",
+            *[f"  [BLOCK] {item}" for item in findings[:25]],
+            "",
+            "Remove/rotate the secret before committing. (Note: regex checks cannot catch every possible secret.)",
+        ]
+        return "\n".join(lines)
+
+    args.exit_code = 0
+    scope = "staged files" if getattr(args, "staged", False) else "repository"
+    return f"# Secret Check OK\nNo blocked files or common hardcoded secret patterns found in {scope}."
 
 
 def cmd_prompt(args: argparse.Namespace) -> str:
@@ -1408,6 +1566,7 @@ def build_parser() -> argparse.ArgumentParser:
     pa = sub.add_parser("audit", help="Zero-token SEO/AdSense/e-commerce/security quick audit")
     pa.add_argument("--pack", choices=["general", "adsense", "ecommerce"], default="general")
     pa.add_argument("--json", action="store_true")
+    pa.add_argument("--strict", action="store_true", help="Exit 1 if a check is missing or a secret is found")
     pa.set_defaults(func=cmd_audit)
 
     prt = sub.add_parser("route", help="Auto-recommend model tier (LOCAL/CACHE/FAST/BALANCED/DEEP) for a question")
@@ -1415,16 +1574,15 @@ def build_parser() -> argparse.ArgumentParser:
     prt.add_argument("--json", action="store_true", help="JSON output for programmatic model switching")
     prt.set_defaults(func=cmd_route)
 
-    pc = sub.add_parser("cache", help="Local exact + related-question cache (0 tokens)")
+    pc = sub.add_parser("cache", help="Local exact-question cache (0 tokens)")
     pc_sub = pc.add_subparsers(dest="cache_action", required=True)
     pc_add = pc_sub.add_parser("add", help="Save a Q&A pair locally")
     pc_add.add_argument("query")
     pc_add.add_argument("answer")
     pc_add.add_argument("--tier", default="FAST")
     pc_add.set_defaults(func=cmd_cache)
-    pc_get = pc_sub.add_parser("get", help="Lookup exact or related cached answer")
+    pc_get = pc_sub.add_parser("get", help="Lookup exact cached answer")
     pc_get.add_argument("query")
-    pc_get.add_argument("--min-sim", type=float, default=0.5)
     pc_get.set_defaults(func=cmd_cache)
     pc_list = pc_sub.add_parser("list", help="List cached questions")
     pc_list.set_defaults(func=cmd_cache)
@@ -1455,9 +1613,17 @@ def build_parser() -> argparse.ArgumentParser:
     pmed.add_argument("--max-tokens", type=int, default=600)
     pmed.set_defaults(func=cmd_media)
 
-    pset = sub.add_parser("setup", help="Plug-and-play setup wizard (generates ready MCP config JSON)")
+    pset = sub.add_parser("setup", help="Plug-and-play setup wizard (prints or writes MCP config JSON)")
     pset.add_argument("--daily-limit", type=int, default=None, help="Optionally set daily token budget")
+    pset.add_argument("--client", choices=["claude", "cursor", "vscode"], default=None, help="Target AI app for MCP config")
+    pset.add_argument("--write", action="store_true", help="Write/merge MCP config into the selected --client file")
     pset.set_defaults(func=cmd_setup)
+
+    pcs = sub.add_parser("check-secrets", help="Scan staged files or repo for secrets (pre-commit friendly)")
+    pcs.add_argument("--staged", action="store_true", help="Scan only git staged files")
+    pcs.add_argument("--install-hook", action="store_true", help="Install a git pre-commit hook in .git/hooks/")
+    pcs.add_argument("--force", action="store_true", help="Overwrite an existing non-aone pre-commit hook")
+    pcs.set_defaults(func=cmd_check_secrets)
 
     pp = sub.add_parser("prompt", help="Build a compact copy-paste context pack for any AI")
     pp.add_argument("--task", default="", help="Short task description")
@@ -1487,6 +1653,8 @@ def main() -> None:
             print(f"\n[Copied ~{estimate_tokens(len(output)):,} tokens to clipboard]", file=sys.stderr)
     else:
         print(output)
+    if getattr(args, "exit_code", 0):
+        sys.exit(args.exit_code)
 
 
 if __name__ == "__main__":
