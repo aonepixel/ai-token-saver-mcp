@@ -221,5 +221,58 @@ class TestSetupWriteAndPreCommit(unittest.TestCase):
             self.assertIn("ai-token-saver-mcp", hook.read_text())
 
 
+class TestConfigDigestAndAuditFixes(unittest.TestCase):
+    def test_audit_includes_fix_hints(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            (root / "index.html").write_text("<h1>Hi</h1>")
+            args = argparse.Namespace(
+                root=td, pack="adsense", json=False, strict=False, ignore=None
+            )
+            out = ats.cmd_audit(args)
+            self.assertIn("-> Fix:", out)
+            self.assertIn("privacy-policy", out)
+
+    def test_project_config_controls_required_checks_and_extra_secrets(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            (root / "index.html").write_text("<h1>Hi</h1>")
+            (root / "robots.txt").write_text("User-agent: *\n")
+            (root / ".ai-token-saver.json").write_text(json.dumps({
+                "ignore": ["generated"],
+                "required_checks": ["robots.txt / robots.ts"],
+                "extra_secret_patterns": [{"label": "Internal Token", "pattern": r"\bINT_[A-Z0-9]{12}\b"}],
+            }))
+            # Only robots.txt is required, so strict passes even though other checks are missing
+            args = argparse.Namespace(
+                root=td, pack="adsense", json=False, strict=True, ignore=None
+            )
+            ats.cmd_audit(args)
+            self.assertEqual(args.exit_code, 0)
+
+            # Custom secret pattern in non-ignored file fails strict audit
+            (root / "app.py").write_text('TOK = "INT_ABCDEF123456"\n')
+            args2 = argparse.Namespace(
+                root=td, pack="adsense", json=False, strict=True, ignore=None
+            )
+            out2 = ats.cmd_audit(args2)
+            self.assertEqual(args2.exit_code, 1)
+            self.assertIn("Internal Token", out2)
+
+    def test_digest_captures_methods_and_arrow_functions(self):
+        py_src = "class Service:\n    def fetch_user(self, id: int) -> dict:\n        return {}\n"
+        py_sigs = ats.extract_signatures(pathlib.Path("svc.py"), py_src)
+        self.assertTrue(any("def fetch_user" in s for s in py_sigs), py_sigs)
+
+        ts_src = (
+            "const getTotal = async (items: Item[]) => {\n  return 0;\n};\n"
+            "class Cart {\n  private async sync() {\n    if (true) { return; }\n  }\n}\n"
+        )
+        ts_sigs = ats.extract_signatures(pathlib.Path("cart.ts"), ts_src)
+        self.assertTrue(any("getTotal" in s for s in ts_sigs), ts_sigs)
+        self.assertTrue(any("sync" in s for s in ts_sigs), ts_sigs)
+        self.assertFalse(any("if (true)" in s for s in ts_sigs), ts_sigs)
+
+
 if __name__ == "__main__":
     unittest.main()

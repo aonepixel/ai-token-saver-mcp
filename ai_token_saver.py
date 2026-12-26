@@ -70,6 +70,44 @@ DEFAULT_IGNORE_FILES = {
     ".aone_token_budget.json",
 }
 
+CONFIG_FILENAME = ".ai-token-saver.json"
+
+
+def load_project_config(root: Path) -> dict:
+    """Load optional per-repo .ai-token-saver.json config (safe defaults on missing/invalid file)."""
+    cfg_path = root / CONFIG_FILENAME
+    default = {"ignore": [], "extra_secret_patterns": [], "required_checks": None}
+    if not cfg_path.exists():
+        return default
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return default
+    except (OSError, json.JSONDecodeError):
+        return default
+
+    ignore = [str(x) for x in data.get("ignore", []) if isinstance(x, str)]
+    compiled_patterns: List[Tuple[str, re.Pattern[str]]] = []
+    for item in data.get("extra_secret_patterns", []):
+        if isinstance(item, dict) and item.get("pattern"):
+            label = str(item.get("label", "Custom Secret"))
+            try:
+                compiled_patterns.append((label, re.compile(str(item["pattern"]))))
+            except re.error:
+                continue
+        elif isinstance(item, str) and item:
+            try:
+                compiled_patterns.append(("Custom Secret", re.compile(item)))
+            except re.error:
+                continue
+    req_raw = data.get("required_checks")
+    required_checks = [str(x) for x in req_raw if isinstance(x, str)] if isinstance(req_raw, list) else None
+    return {
+        "ignore": ignore,
+        "extra_secret_patterns": compiled_patterns,
+        "required_checks": required_checks,
+    }
+
 BINARY_EXTS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".tiff", ".avif",
     ".mp4", ".mov", ".avi", ".webm", ".mkv", ".mp3", ".wav", ".ogg", ".flac",
@@ -335,13 +373,16 @@ def extract_signatures(path: Path, text: str) -> List[str]:
         patterns = [
             re.compile(r"^\s*export\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|interface|type|enum)\s+[A-Za-z0-9_]+[^\n{]*"),
             re.compile(r"^\s*(?:async\s+)?function\s+[A-Za-z0-9_]+\s*\([^)]*\)"),
+            re.compile(r"^\s*(?:export\s+)?(?:const|let|var)\s+[A-Za-z0-9_]+\s*(?::[^=]+)?=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z0-9_]+)\s*=>"),
+            re.compile(r"^\s*(?:(?:public|private|protected|static|readonly|override|async)\s+)+[A-Za-z0-9_]+\s*\([^)]*\)"),
+            re.compile(r"^\s+(?!if\b|for\b|while\b|switch\b|catch\b|return\b|new\b|throw\b|typeof\b)[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)\s*(?::\s*[^\{]+)?\{"),
             re.compile(r"^\s*import\s+.*from\s+['\"][^'\"]+['\"]"),
         ]
     elif ext == ".py":
         patterns = [
-            re.compile(r"^(?:async\s+)?def\s+[A-Za-z0-9_]+\s*\([^)]*\)(?:\s*->\s*[^:]+)?"),
-            re.compile(r"^class\s+[A-Za-z0-9_]+[^\n:]*"),
-            re.compile(r"^(?:from\s+\S+\s+)?import\s+.+"),
+            re.compile(r"^\s*(?:async\s+)?def\s+[A-Za-z0-9_]+\s*\([^)]*\)(?:\s*->\s*[^:]+)?"),
+            re.compile(r"^\s*class\s+[A-Za-z0-9_]+[^\n:]*"),
+            re.compile(r"^\s*(?:from\s+\S+\s+)?import\s+.+"),
         ]
     elif ext == ".go":
         patterns = [
@@ -737,10 +778,31 @@ def page_names(paths: Iterable[str]) -> set[str]:
     return names
 
 
+AUDIT_FIX_HINTS = {
+    "robots.txt / robots.ts": "Add public/robots.txt (or app/robots.ts)",
+    "sitemap.xml / sitemap.ts": "Add public/sitemap.xml (or app/sitemap.ts)",
+    "ads.txt": "Add public/ads.txt (or ads.txt) with your publisher ID",
+    "og-image": "Add public/og-image.png (1200x630px)",
+    "privacy page": "Add app/privacy-policy/page.tsx (or privacy.html)",
+    "about page": "Add app/about/page.tsx (or about.html)",
+    "contact page": "Add app/contact/page.tsx (or contact.html)",
+    "terms page": "Add app/terms/page.tsx (or terms.html)",
+    "Product JSON-LD schema": "Add <script type=\"application/ld+json\"> with @type \"Product\" on product pages",
+    "Currency / priceCurrency": "Add priceCurrency (e.g. \"USD\" or \"INR\") to product data/schema",
+    "SKU references": "Include a unique sku field in product objects/schema",
+    "Cart / checkout flow": "Add an add-to-cart button or checkout route",
+    "Shipping policy page": "Add app/shipping-policy/page.tsx (or shipping-policy.html)",
+    "Refund / return policy page": "Add app/refund-policy/page.tsx (or refund-policy.html)",
+    "Privacy policy page": "Add app/privacy-policy/page.tsx (or privacy.html)",
+}
+
+
 def cmd_audit(args: argparse.Namespace) -> str:
     t0 = time.perf_counter()
     root = Path(args.root).resolve()
-    extra = set(args.ignore or [])
+    cfg = load_project_config(root)
+    extra = set(args.ignore or []) | set(cfg["ignore"])
+    all_secret_patterns = list(SECRET_PATTERNS) + list(cfg["extra_secret_patterns"])
     stack = detect_stack(root)
     pack = args.pack
 
@@ -788,7 +850,7 @@ def cmd_audit(args: argparse.Namespace) -> str:
                         ecom_signals["cart_checkout"] += 1
 
         if p.name not in {".env.example"} and not rel.endswith((".md", ".txt")):
-            for label, pat in SECRET_PATTERNS:
+            for label, pat in all_secret_patterns:
                 if pat.search(text):
                     secrets_found.append(f"{label} in {rel}")
 
@@ -842,7 +904,19 @@ def cmd_audit(args: argparse.Namespace) -> str:
             "sitemap.xml / sitemap.ts": has_file("sitemap.xml", "sitemap.ts", "sitemap.js"),
         }
 
-    failed = bool(secrets_found) or not all(report["checks"].values())
+    fixes = {
+        label: AUDIT_FIX_HINTS[label]
+        for label, ok in report["checks"].items()
+        if not ok and label in AUDIT_FIX_HINTS
+    }
+    report["fixes"] = fixes
+
+    req = cfg["required_checks"]
+    if req is not None:
+        required_ok = all(report["checks"].get(k, True) for k in req)
+    else:
+        required_ok = all(report["checks"].values())
+    failed = bool(secrets_found) or not required_ok
     args.exit_code = 1 if getattr(args, "strict", False) and failed else 0
 
     if args.json:
@@ -854,7 +928,8 @@ def cmd_audit(args: argparse.Namespace) -> str:
         lines.append(f"\n## {title}")
         for label, ok in report["checks"].items():
             mark = "[OK]" if ok else "[MISSING]"
-            lines.append(f"  {mark} {label}")
+            fix_hint = f"  -> Fix: {fixes[label]}" if label in fixes else ""
+            lines.append(f"  {mark} {label}{fix_hint}")
 
     lines.append("\n## Code Signals")
     lines.append(f"  TODO/FIXME: {counts['TODO/FIXME']}")
@@ -1392,9 +1467,9 @@ def cmd_setup(args: argparse.Namespace) -> str:
     return "\n".join(line for line in lines if line is not None)
 
 
-def _scan_text_for_secrets(text: str, rel: str) -> List[str]:
+def _scan_text_for_secrets(text: str, rel: str, extra_patterns: Optional[List[Tuple[str, re.Pattern[str]]]] = None) -> List[str]:
     findings: List[str] = []
-    for label, pat in SECRET_PATTERNS:
+    for label, pat in list(SECRET_PATTERNS) + list(extra_patterns or []):
         if pat.search(text):
             findings.append(f"{label} in {rel}")
     return findings
@@ -1436,6 +1511,8 @@ def cmd_check_secrets(args: argparse.Namespace) -> str:
         args.exit_code = 0
         return f"Installed pre-commit secret check at: {hook_path}"
 
+    cfg = load_project_config(root)
+    extra_pats = list(cfg["extra_secret_patterns"])
     findings: List[str] = []
     if getattr(args, "staged", False):
         if not shutil.which("git"):
@@ -1457,15 +1534,15 @@ def cmd_check_secrets(args: argparse.Namespace) -> str:
                 capture_output=True, text=True, errors="ignore",
             )
             if show.returncode == 0:
-                findings.extend(_scan_text_for_secrets(show.stdout, rel))
+                findings.extend(_scan_text_for_secrets(show.stdout, rel, extra_patterns=extra_pats))
     else:
-        for p in walk_repo(root, include_large=False):
+        for p in walk_repo(root, extra_ignore=set(cfg["ignore"]), include_large=False):
             rel = str(p.relative_to(root))
             if p.name == ".env.example" or rel.endswith((".md", ".txt")):
                 continue
             text = safe_read_text(p)
             if text is not None:
-                findings.extend(_scan_text_for_secrets(text, rel))
+                findings.extend(_scan_text_for_secrets(text, rel, extra_patterns=extra_pats))
 
     if findings:
         args.exit_code = 1

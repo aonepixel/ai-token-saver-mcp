@@ -2,6 +2,12 @@
 
 All notable changes to `ai-token-saver-mcp` are documented here.
 
+## Unreleased
+### Added
+- Optional `.ai-token-saver.json` project config (`ignore`, `extra_secret_patterns`, `required_checks`).
+- Exact `-> Fix:` suggestions on missing `audit` checks (and `"fixes"` field in `--json` output).
+- Improved `digest` signature extraction for indented Python/TS class methods and JS/TS arrow functions.
+
 ## v1.1.0 — 2026-12-26
 ### Security
 - Blocked sensitive files and symlinks escaping the repository root in `walk_repo`, `digest`, `search`, `diff`, `distill`, and MCP `safe_read` deduplication.

@@ -210,6 +210,24 @@ python3 ai_token_saver.py media demo.mp4                          # Transcript-f
 
 ---
 
+## Project Config (`.ai-token-saver.json`)
+
+Add an optional `.ai-token-saver.json` file to your repository root to customize ignored folders, extra secret patterns, and which checks `audit --strict` enforces:
+
+```json
+{
+  "ignore": ["generated", "vendor_cache"],
+  "extra_secret_patterns": [
+    { "label": "Internal Token", "pattern": "\\bINT_[A-Z0-9]{16}\\b" }
+  ],
+  "required_checks": ["robots.txt / robots.ts", "Privacy policy page"]
+}
+```
+
+When a check is missing, `audit` prints an exact 1-line `-> Fix:` suggestion (and includes `"fixes"` in `--json` output).
+
+---
+
 ## GitHub Action (CI Audit)
 
 Add `.github/workflows/ai-token-saver.yml` to any repository:
